@@ -9,8 +9,10 @@ Installer resmi VieUnicorn. Repositori ini membangun dua target awal:
 
 ## Ambil sumber dan bangun
 
+Repositori ini memakai format objek Git SHA-256. Gunakan Git yang mendukung repositori SHA-256 dan sertakan opsi `--object-format=sha256` ketika meng-clone.
+
 ```sh
-git clone https://github.com/bahasaunicorn/installer-unicorn.git
+git clone --object-format=sha256 https://github.com/bahasaunicorn/installer-unicorn.git
 cd installer-unicorn
 go test ./...
 go vet ./...
