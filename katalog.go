@@ -136,6 +136,10 @@ func validasiTarget(teks, target string) error {
 			return err
 		}
 		if r[0] == target {
+			status := strings.ToLower(strings.TrimSpace(r[2]))
+			if status != "lulus" {
+				return fmt.Errorf("target %s belum lulus pengujian (status: %s)", target, status)
+			}
 			return nil
 		}
 	}
