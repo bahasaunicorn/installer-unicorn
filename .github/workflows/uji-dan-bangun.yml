@@ -93,6 +93,7 @@ jobs:
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: ${{ matrix.cgo }}
           ANDROID_NDK_HOME: ${{ steps.setup_ndk.outputs.ndk-path }}
+          ASET: ${{ matrix.aset }}
         run: |
           set -euo pipefail
           if [[ "$GOOS/$GOARCH" == "android/amd64" ]]; then
@@ -103,14 +104,17 @@ jobs:
             fi
             export CC
           fi
-          go build -trimpath -ldflags="-s -w -buildid= -X main.versi=${GITHUB_SHA}" -o "keluaran/${matrix.aset}" .
+          go build -trimpath -ldflags="-s -w -buildid= -X main.versi=${GITHUB_SHA}" -o "keluaran/$ASET" .
       - name: Validasi ELF
+        env:
+          ASET: ${{ matrix.aset }}
+          MESIN_ELF: ${{ matrix.mesin_elf }}
         run: |
           set -euo pipefail
-          readelf -h "keluaran/${matrix.aset}" | tee /tmp/elf.txt
-          grep -F '${matrix.mesin_elf}' /tmp/elf.txt
-          test -s "keluaran/${matrix.aset}"
-          sha256sum "keluaran/${matrix.aset}" > "keluaran/${matrix.aset}.sha256"
+          readelf -h "keluaran/$ASET" | tee /tmp/elf.txt
+          grep -F "$MESIN_ELF" /tmp/elf.txt
+          test -s "keluaran/$ASET"
+          sha256sum "keluaran/$ASET" > "keluaran/$ASET.sha256"
       - name: Kemas DEB Termux
         if: matrix.buat_deb
         env:
@@ -138,10 +142,12 @@ jobs:
           sha256sum "keluaran/unicorn26_${versi_paket}_${DEB_ARCH}.deb" > "keluaran/unicorn26_${versi_paket}_${DEB_ARCH}.deb.sha256"
       - name: Smoke test Linux
         if: matrix.goos == 'linux'
+        env:
+          ASET: ${{ matrix.aset }}
         run: |
-          ./keluaran/${matrix.aset} --version
-          ./keluaran/${matrix.aset} --help
-          ./keluaran/${matrix.aset} test
+          ./keluaran/$ASET --version
+          ./keluaran/$ASET --help
+          ./keluaran/$ASET test
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.aset }}-dan-deb
