@@ -74,7 +74,7 @@ func pasang(args []string) int {
 	perangkat := deteksiPerangkat()
 	wilayah := deteksiWilayah()
 	if *negaraFlag != "" {
-		wilayah.Negara = strings.ToUpper(strings.TrimSpace(*negaraFlag))
+		wilayah = aturNegara(wilayah, *negaraFlag)
 	}
 	bahasa := *bahasaFlag
 	if bahasa == "" {
