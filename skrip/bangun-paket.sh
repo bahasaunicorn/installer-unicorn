@@ -22,6 +22,9 @@ CGO_ENABLED=0 GOOS=android GOARCH="$arsitektur_go" go build -trimpath -ldflags="
 rm -rf "$akar"
 mkdir -p "$akar/DEBIAN" "$akar/data/data/com.termux/files/usr/bin"
 install -m 0755 "$biner" "$akar/data/data/com.termux/files/usr/bin/unicorn"
+# dpkg-deb menolak direktori berizin 0700 (umask Termux dapat terlalu ketat).
+find "$akar" -type d -exec chmod 0755 {} +
+chmod 0644 "$akar/DEBIAN/control"
 
 cat > "$akar/DEBIAN/control" <<EOF
 Package: unicorn26
