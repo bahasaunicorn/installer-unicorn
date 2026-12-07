@@ -213,11 +213,11 @@ jobs:
             for paket in "$pool"/*_"$arsitektur".deb; do
               {
                 dpkg-deb -f "$paket"
-                printf 'Filename: pool/main/u/unicorn26/%s\\n' "$(basename "$paket")"
-                printf 'Size: %s\\n' "$(wc -c < "$paket" | tr -d ' ')"
-                printf 'MD5sum: %s\\n' "$(md5sum "$paket" | cut -d ' ' -f 1)"
-                printf 'SHA256: %s\\n' "$(sha256sum "$paket" | cut -d ' ' -f 1)"
-                printf '\\n'
+                printf 'Filename: pool/main/u/unicorn26/%s\n' "$(basename "$paket")"
+                printf 'Size: %s\n' "$(wc -c < "$paket" | tr -d ' ')"
+                printf 'MD5sum: %s\n' "$(md5sum "$paket" | cut -d ' ' -f 1)"
+                printf 'SHA256: %s\n' "$(sha256sum "$paket" | cut -d ' ' -f 1)"
+                printf '\n'
               } >> "$indeks/Packages"
             done
             gzip -n -9 -c "$indeks/Packages" > "$indeks/Packages.gz"
