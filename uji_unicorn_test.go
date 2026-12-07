@@ -70,14 +70,17 @@ func TestValidasiTargetMembacaTargetTerdaftar(t *testing.T) {
 }
 
 func TestTargetAndroidDanLinux(t *testing.T) {
-	if got := targetDari("android", "arm64", true); got != "android-termux-aarch64" {
-		t.Fatalf("target android=%s", got)
+	kasus := []struct{ os, arch string; termux bool; harapan string }{
+		{"android", "arm64", true, "android-termux-aarch64"},
+		{"android", "amd64", true, "android-termux-x86_64"},
+		{"android", "amd64", false, "android-native-x86_64"},
+		{"linux", "amd64", false, "linux-x86_64"},
+		{"darwin", "arm64", false, ""},
 	}
-	if got := targetDari("linux", "amd64", false); got != "linux-x86_64" {
-		t.Fatalf("target linux=%s", got)
-	}
-	if got := targetDari("darwin", "arm64", false); got != "" {
-		t.Fatalf("target tak dikenal=%s", got)
+	for _, k := range kasus {
+		if got := targetDari(k.os, k.arch, k.termux); got != k.harapan {
+			t.Fatalf("target %s/%s termux=%t: got=%q want=%q", k.os, k.arch, k.termux, got, k.harapan)
+		}
 	}
 }
 
