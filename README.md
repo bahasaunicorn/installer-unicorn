@@ -7,7 +7,7 @@ Installer resmi VieUnicorn. Repositori ini membangun dua target awal:
 | Linux x86-64 | `linux/amd64` | Host Linux 64-bit |
 | Android ARM64 | `android/arm64` | Android ARM64, termasuk Termux |
 
-## Ambil sumber dan bangun
+## Mandat pengembangan\n\nMandat dan standar kerja **Unicorn AI Agent** untuk pengembangan VieUnicorn 26 tercatat di [AGEN-UNICORN-AI.md](AGEN-UNICORN-AI.md).\n\n## Ambil sumber dan bangun
 
 Repositori ini memakai format objek Git SHA-256. Gunakan Git yang mendukung repositori SHA-256 dan sertakan opsi `--object-format=sha256` ketika meng-clone.
 
