@@ -1,0 +1,98 @@
+name: Uji dan Bangun CLI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uji:
+    name: Uji sumber
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil sumber
+        uses: actions/checkout@v4
+      - name: Siapkan Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+      - name: Unit test
+        run: go test -race ./...
+      - name: Pemeriksaan statis
+        run: go vet ./...
+      - name: Smoke test
+        run: |
+          go run . --version
+          go run . --help
+          go run . test
+      - name: Reproducible build Linux x86-64
+        shell: bash
+        run: |
+          export SOURCE_DATE_EPOCH=0 LC_ALL=C CGO_ENABLED=0 GOOS=linux GOARCH=amd64
+          go build -trimpath -ldflags='-s -w -buildid= -X main.versi=ci' -o /tmp/unicorn-a .
+          go build -trimpath -ldflags='-s -w -buildid= -X main.versi=ci' -o /tmp/unicorn-b .
+          sha256sum /tmp/unicorn-a /tmp/unicorn-b
+          cmp /tmp/unicorn-a /tmp/unicorn-b
+
+  bangun:
+    name: Bangun ${{ matrix.nama }}
+    needs: uji
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nama: Linux x86-64
+            goos: linux
+            goarch: amd64
+            aset: unicorn-linux-x86_64
+            mesin_elf: Advanced Micro Devices X86-64
+          - nama: Android ARM64
+            goos: android
+            goarch: arm64
+            aset: unicorn-android-aarch64
+            mesin_elf: AArch64
+    steps:
+      - name: Ambil sumber
+        uses: actions/checkout@v4
+      - name: Siapkan Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: true
+      - name: Siapkan direktori keluaran
+        run: mkdir -p keluaran
+      - name: Bangun CLI
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: '0'
+        run: go build -trimpath -ldflags="-s -w -buildid= -X main.versi=${GITHUB_SHA}" -o "keluaran/${{ matrix.aset }}" .
+      - name: Uji ELF dan hash
+        shell: bash
+        run: |
+          set -euo pipefail
+          file "keluaran/${{ matrix.aset }}"
+          readelf -h "keluaran/${{ matrix.aset }}" | tee /tmp/elf.txt
+          grep -F '${{ matrix.mesin_elf }}' /tmp/elf.txt
+          stat -c '%s' "keluaran/${{ matrix.aset }}"
+          sha256sum "keluaran/${{ matrix.aset }}" | tee "keluaran/${{ matrix.aset }}.sha256"
+      - name: Smoke test Linux host
+        if: matrix.goos == 'linux'
+        run: |
+          ./keluaran/${{ matrix.aset }} --version
+          ./keluaran/${{ matrix.aset }} --help
+          ./keluaran/${{ matrix.aset }} test
+      - name: Unggah artefak
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.aset }}
+          path: keluaran/${{ matrix.aset }}*
+          if-no-files-found: error
+          retention-days: 30
