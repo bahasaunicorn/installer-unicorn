@@ -64,6 +64,14 @@ func TestValidasiTargetMembacaTargetTerdaftar(t *testing.T) {
 	if err := validasiTarget(teks, "android-termux-aarch64"); err != nil {
 		t.Fatal(err)
 	}
+	belumLulus := "target\\tprofil_program\\tstatus_uji\\tarsitektur\\nandroid-termux-x86_64\\tanjai\\tdalam-pengujian\\tx86_64\\n"
+	if err := validasiTarget(belumLulus, "android-termux-x86_64"); err == nil {
+		t.Fatal("target yang masih dalam pengujian harus ditolak")
+	}
+	statusTidakDikenal := "target\\tprofil_program\\tstatus_uji\\tarsitektur\\nlinux-x86_64\\tanjai\\tbelum-tersedia\\tx86_64\\n"
+	if err := validasiTarget(statusTidakDikenal, "linux-x86_64"); err == nil {
+		t.Fatal("status target yang tidak dikenal harus ditolak")
+	}
 	if err := validasiTarget(teks, "android-armv7"); err == nil {
 		t.Fatal("target yang tidak terdaftar harus ditolak")
 	}
@@ -94,6 +102,14 @@ func TestRegionLocaleDanZona(t *testing.T) {
 	if got := bahasaDariLocale("id_ID.UTF-8"); got != "Indonesia" {
 		t.Fatalf("bahasa=%s", got)
 	}
+}
+
+func TestAturNegaraMemperbaruiBenua(t *testing.T) {
+ w := Wilayah{Negara: "US", Benua: "Amerika Utara", Locale: "en_US.UTF-8"}
+ got := aturNegara(w, " id ")
+ if got.Negara != "ID" || got.Benua != "Asia" {
+  t.Fatalf("wilayah setelah override=%+v", got)
+ }
 }
 
 func TestAlamatPaketMenolakHostLainDanTraversal(t *testing.T) {
@@ -134,6 +150,26 @@ func TestEkstrakZIPMenolakTraversal(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(base, "keluar.txt")); !os.IsNotExist(err) {
 		t.Fatal("berkas lolos dari direktori")
 	}
+}
+
+func TestEkstrakZIPMempertahankanIzinExecutable(t *testing.T) {
+ base := t.TempDir()
+ arsip := filepath.Join(base, "eksekusi.zip")
+ f, err := os.Create(arsip)
+ if err != nil { t.Fatal(err) }
+ zw := zip.NewWriter(f)
+ h := &zip.FileHeader{Name: "bin/unicorn"}
+ h.SetMode(0755)
+ w, err := zw.CreateHeader(h)
+ if err != nil { t.Fatal(err) }
+ if _, err := w.Write([]byte("#!/bin/sh\\nexit 0\\n")); err != nil { t.Fatal(err) }
+ if err := zw.Close(); err != nil { t.Fatal(err) }
+ if err := f.Close(); err != nil { t.Fatal(err) }
+ tujuan := filepath.Join(base, "hasil")
+ if err := ekstrakZIP(arsip, tujuan); err != nil { t.Fatal(err) }
+ st, err := os.Stat(filepath.Join(tujuan, "bin", "unicorn"))
+ if err != nil { t.Fatal(err) }
+ if st.Mode().Perm() != 0755 { t.Fatalf("izin=%#o, ingin 0755", st.Mode().Perm()) }
 }
 
 func TestEkstrakZIPBerhasil(t *testing.T) {
