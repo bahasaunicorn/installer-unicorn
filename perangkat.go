@@ -37,6 +37,12 @@ func deteksiWilayah() Wilayah {
  if w.Negara == "" { w.Negara = negaraDariLocale(w.Locale) }; if w.Negara == "" { w.Negara = negaraDariZona(os.Getenv("TZ")) }; w.Benua = benuaDariNegara(w.Negara); return w
 }
 
+func aturNegara(w Wilayah, negara string) Wilayah {
+ w.Negara = strings.ToUpper(strings.TrimSpace(negara))
+ w.Benua = benuaDariNegara(w.Negara)
+ return w
+}
+
 func negaraDariLocale(locale string) string { v := strings.TrimSpace(strings.SplitN(locale, ".", 2)[0]); v = strings.ReplaceAll(v, "-", "_"); b := strings.Split(v, "_"); if len(b) >= 2 && len(b[1]) == 2 { return strings.ToUpper(b[1]) }; return "" }
 func negaraDariZona(z string) string { return map[string]string{"Asia/Jakarta":"ID","Asia/Pontianak":"ID","Asia/Makassar":"ID","Asia/Jayapura":"ID","Asia/Bangkok":"TH","Asia/Shanghai":"CN","Asia/Hong_Kong":"HK","Asia/Tokyo":"JP","Asia/Seoul":"KR","Asia/Kolkata":"IN","Asia/Dubai":"AE","Asia/Riyadh":"SA","Europe/Paris":"FR","Europe/Berlin":"DE","Europe/Madrid":"ES","Europe/London":"GB","Europe/Moscow":"RU","America/Sao_Paulo":"BR","America/New_York":"US","America/Los_Angeles":"US"}[strings.TrimSpace(z)] }
 func bahasaDariLocale(l string) string { v := strings.ToLower(strings.SplitN(strings.TrimSpace(l), "_", 2)[0]); v = strings.SplitN(v, "-", 2)[0]; return map[string]string{"id":"Indonesia","en":"Inggris","th":"Thailand","zh":"Mandarin","es":"Spanyol","ar":"Arab","fr":"Prancis","ja":"Jepang","ko":"Korea","pt":"Portugis","de":"Jerman","ru":"Rusia"}[v] }
