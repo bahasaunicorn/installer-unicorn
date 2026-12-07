@@ -31,6 +31,7 @@ func bacaKatalog(r io.Reader) ([]Paket, error) {
 		}
 	}
 	var hasil []Paket
+	ids := make(map[string]struct{})
 	for baris := 2; ; baris++ {
 		rek, err := cr.Read()
 		if err == io.EOF {
@@ -54,6 +55,11 @@ func bacaKatalog(r io.Reader) ([]Paket, error) {
 		if !idPaketValid(p.ID) {
 			return nil, fmt.Errorf("baris %d: id paket tidak aman", baris)
 		}
+		kunciID := p.Kategori + "\x00" + p.ID
+		if _, ada := ids[kunciID]; ada {
+			return nil, fmt.Errorf("baris %d: id paket duplikat dalam kategori %s: %s", baris, p.Kategori, p.ID)
+		}
+		ids[kunciID] = struct{}{}
 		if !hashSHA256Valid(p.SHA256) {
 			return nil, fmt.Errorf("baris %d: SHA-256 tidak valid", baris)
 		}
@@ -127,23 +133,38 @@ func validasiTarget(teks, target string) error {
 			return fmt.Errorf("header target tidak cocok")
 		}
 	}
-	for {
+
+	statusTarget := ""
+	ditemukan := false
+	terdaftar := make(map[string]struct{})
+	for baris := 2; ; baris++ {
 		r, err := cr.Read()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
-			return err
+			return fmt.Errorf("baris target %d: %w", baris, err)
 		}
-		if r[0] == target {
-			status := strings.ToLower(strings.TrimSpace(r[2]))
-			if status != "lulus" {
-				return fmt.Errorf("target %s belum lulus pengujian (status: %s)", target, status)
-			}
-			return nil
+		nama := strings.TrimSpace(r[0])
+		if nama == "" {
+			return fmt.Errorf("baris target %d: nama target kosong", baris)
+		}
+		if _, ada := terdaftar[nama]; ada {
+			return fmt.Errorf("baris target %d: target %s terdaftar lebih dari sekali", baris, nama)
+		}
+		terdaftar[nama] = struct{}{}
+		if nama == target {
+			ditemukan = true
+			statusTarget = strings.ToLower(strings.TrimSpace(r[2]))
 		}
 	}
-	return fmt.Errorf("target %s belum terdaftar di Unduhan Universe", target)
+	if !ditemukan {
+		return fmt.Errorf("target %s belum terdaftar di Unduhan Universe", target)
+	}
+	if statusTarget != "lulus" {
+		return fmt.Errorf("target %s belum lulus pengujian (status: %s)", target, statusTarget)
+	}
+	return nil
 }
 
 func hashSHA256Valid(s string) bool {
