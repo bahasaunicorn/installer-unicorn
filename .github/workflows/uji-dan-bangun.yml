@@ -16,8 +16,8 @@ jobs:
         run: |
           set -euo pipefail
           git init --object-format=sha256
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git remote add origin "https://github.com/\${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "\${GITHUB_REF}"
           git checkout --detach FETCH_HEAD
       - uses: actions/setup-go@v5
         with:
@@ -37,7 +37,7 @@ jobs:
           go build -trimpath -ldflags='-s -w -buildid= -X main.versi=ci' -o /tmp/unicorn-b .
           cmp /tmp/unicorn-a /tmp/unicorn-b
   bangun:
-    name: Bangun dan kemas ${{ matrix.nama }}
+    name: Bangun dan kemas \${{ matrix.nama }}
     needs: uji
     runs-on: ubuntu-latest
     strategy:
@@ -47,12 +47,14 @@ jobs:
           - nama: Linux x86-64
             goos: linux
             goarch: amd64
+            cgo: '0'
             aset: unicorn-linux-x86_64
             mesin_elf: Advanced Micro Devices X86-64
             buat_deb: false
           - nama: Android Termux ARM64
             goos: android
             goarch: arm64
+            cgo: '0'
             aset: unicorn-android-aarch64
             mesin_elf: AArch64
             buat_deb: true
@@ -60,6 +62,7 @@ jobs:
           - nama: Android Termux x86-64
             goos: android
             goarch: amd64
+            cgo: '1'
             aset: unicorn-android-x86_64
             mesin_elf: Advanced Micro Devices X86-64
             buat_deb: true
@@ -69,61 +72,79 @@ jobs:
         run: |
           set -euo pipefail
           git init --object-format=sha256
-          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --no-tags --depth=1 origin "${GITHUB_REF}"
+          git remote add origin "https://github.com/\${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "\${GITHUB_REF}"
           git checkout --detach FETCH_HEAD
       - uses: actions/setup-go@v5
         with:
           go-version: stable
           cache: true
+      - name: Siapkan Android NDK x86_64
+        id: setup_ndk
+        if: matrix.goos == 'android' && matrix.goarch == 'amd64'
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r27d
+          add-to-path: false
       - run: mkdir -p keluaran
       - name: Bangun CLI
         env:
-          GOOS: ${{ matrix.goos }}
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: '0'
-        run: go build -trimpath -ldflags="-s -w -buildid= -X main.versi=${GITHUB_SHA}" -o "keluaran/${{ matrix.aset }}" .
+          GOOS: \${{ matrix.goos }}
+          GOARCH: \${{ matrix.goarch }}
+          CGO_ENABLED: \${{ matrix.cgo }}
+          ANDROID_NDK_HOME: \${{ steps.setup_ndk.outputs.ndk-path }}
+        run: |
+          set -euo pipefail
+          if [[ "$GOOS/$GOARCH" == "android/amd64" ]]; then
+            CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android21-clang"
+            if [[ ! -x "$CC" ]]; then
+              printf '[gagal] compiler Android NDK tidak ditemukan: %s\n' "$CC" >&2
+              exit 1
+            fi
+            export CC
+          fi
+          go build -trimpath -ldflags="-s -w -buildid= -X main.versi=\${GITHUB_SHA}" -o "keluaran/\${{ matrix.aset }}" .
       - name: Validasi ELF
         run: |
           set -euo pipefail
-          readelf -h "keluaran/${{ matrix.aset }}" | tee /tmp/elf.txt
-          grep -F '${{ matrix.mesin_elf }}' /tmp/elf.txt
-          test -s "keluaran/${{ matrix.aset }}"
-          sha256sum "keluaran/${{ matrix.aset }}" > "keluaran/${{ matrix.aset }}.sha256"
+          readelf -h "keluaran/\${{ matrix.aset }}" | tee /tmp/elf.txt
+          grep -F '\${{ matrix.mesin_elf }}' /tmp/elf.txt
+          test -s "keluaran/\${{ matrix.aset }}"
+          sha256sum "keluaran/\${{ matrix.aset }}" > "keluaran/\${{ matrix.aset }}.sha256"
       - name: Kemas DEB Termux
         if: matrix.buat_deb
         env:
-          DEB_ARCH: ${{ matrix.deb_arch }}
-          BINER: ${{ matrix.aset }}
+          DEB_ARCH: \${{ matrix.deb_arch }}
+          BINER: \${{ matrix.aset }}
         run: |
           set -euo pipefail
-          versi_paket="0.1.${GITHUB_RUN_NUMBER}"
-          akar="keluaran/paket-${DEB_ARCH}"
-          mkdir -p "${akar}/DEBIAN" "${akar}/data/data/com.termux/files/usr/bin"
-          install -m 0755 "keluaran/${BINER}" "${akar}/data/data/com.termux/files/usr/bin/unicorn"
-          cat > "${akar}/DEBIAN/control" <<EOF
+          versi_paket="0.1.\${GITHUB_RUN_NUMBER}"
+          akar="keluaran/paket-\${DEB_ARCH}"
+          mkdir -p "\${akar}/DEBIAN" "\${akar}/data/data/com.termux/files/usr/bin"
+          install -m 0755 "keluaran/\${BINER}" "\${akar}/data/data/com.termux/files/usr/bin/unicorn"
+          cat > "\${akar}/DEBIAN/control" <<EOF
           Package: unicorn26
-          Version: ${versi_paket}
-          Architecture: ${DEB_ARCH}
+          Version: \${versi_paket}
+          Architecture: \${DEB_ARCH}
           Maintainer: BahasaUnicorn
           Section: utils
           Priority: optional
           Description: Pemasang VieUnicorn 26 untuk Termux
            CLI native Android untuk memasang paket VieUnicorn.
           EOF
-          dpkg-deb --root-owner-group --build "${akar}" "keluaran/unicorn26_${versi_paket}_${DEB_ARCH}.deb"
-          dpkg-deb --info "keluaran/unicorn26_${versi_paket}_${DEB_ARCH}.deb"
-          dpkg-deb --contents "keluaran/unicorn26_${versi_paket}_${DEB_ARCH}.deb"
-          sha256sum "keluaran/unicorn26_${versi_paket}_${DEB_ARCH}.deb" > "keluaran/unicorn26_${versi_paket}_${DEB_ARCH}.deb.sha256"
+          dpkg-deb --root-owner-group --build "\${akar}" "keluaran/unicorn26_\${versi_paket}_\${DEB_ARCH}.deb"
+          dpkg-deb --info "keluaran/unicorn26_\${versi_paket}_\${DEB_ARCH}.deb"
+          dpkg-deb --contents "keluaran/unicorn26_\${versi_paket}_\${DEB_ARCH}.deb"
+          sha256sum "keluaran/unicorn26_\${versi_paket}_\${DEB_ARCH}.deb" > "keluaran/unicorn26_\${versi_paket}_\${DEB_ARCH}.deb.sha256"
       - name: Smoke test Linux
         if: matrix.goos == 'linux'
         run: |
-          ./keluaran/${{ matrix.aset }} --version
-          ./keluaran/${{ matrix.aset }} --help
-          ./keluaran/${{ matrix.aset }} test
+          ./keluaran/\${{ matrix.aset }} --version
+          ./keluaran/\${{ matrix.aset }} --help
+          ./keluaran/\${{ matrix.aset }} test
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.aset }}-dan-deb
+          name: \${{ matrix.aset }}-dan-deb
           path: keluaran/unicorn*
           if-no-files-found: error
           retention-days: 30
