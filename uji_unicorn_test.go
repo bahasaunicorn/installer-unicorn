@@ -190,3 +190,20 @@ func TestEkstrakZIPBerhasil(t *testing.T) {
 		t.Fatalf("isi=%q err=%v", b, err)
 	}
 }
+
+func TestBacaKatalogMenolakIDDuplikatDalamKategori(t *testing.T) {
+	baris := "paket-sama\t1\tbibit\tandroid-termux-aarch64\tAsia\tID\tIndonesia\tbaku\tpaket.zip\t" + strings.Repeat("a", 64) + "\t12\tproprietary\tIndonesia\tVie\ttersedia\n"
+	teks := strings.Join(kolomKatalog, "\t") + "\n" + baris + strings.Replace(baris, "\t1\t", "\t2\t", 1)
+	if _, err := bacaKatalog(strings.NewReader(teks)); err == nil {
+		t.Fatal("ID paket ganda dalam kategori yang sama harus ditolak")
+	}
+}
+
+func TestValidasiTargetMenolakTargetDuplikat(t *testing.T) {
+	teks := "target\tprofil_program\tstatus_uji\tarsitektur\n" +
+		"android-termux-aarch64\tgokil\tlulus\taarch64\n" +
+		"android-termux-aarch64\tgokil\tdalam-pengujian\taarch64\n"
+	if err := validasiTarget(teks, "android-termux-aarch64"); err == nil {
+		t.Fatal("target ganda dengan status bertentangan harus ditolak")
+	}
+}
