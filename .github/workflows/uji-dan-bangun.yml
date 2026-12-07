@@ -154,3 +154,143 @@ jobs:
           path: keluaran/unicorn*
           if-no-files-found: error
           retention-days: 30
+
+  terbitkan:
+    name: Terbitkan indeks APT dan tanda tangan
+    needs: bangun
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Unduh paket Android
+        uses: actions/download-artifact@v4
+        with:
+          pattern: unicorn-android-*-dan-deb
+          merge-multiple: true
+          path: unduhan
+
+      - name: Validasi paket
+        run: |
+          set -euo pipefail
+          versi_paket="0.1.${GITHUB_RUN_NUMBER}"
+          for arsitektur in aarch64 x86_64; do
+            paket="unduhan/unicorn26_${versi_paket}_${arsitektur}.deb"
+            test -s "$paket"
+            test "$(dpkg-deb -f "$paket" Package)" = "unicorn26"
+            test "$(dpkg-deb -f "$paket" Version)" = "$versi_paket"
+            test "$(dpkg-deb -f "$paket" Architecture)" = "$arsitektur"
+          done
+          echo "[berhasil] Paket ARM64 dan x86_64 tervalidasi."
+
+      - name: Ambil repositori APT
+        uses: actions/checkout@v4
+        with:
+          repository: bahasaunicorn/termux-repo
+          ref: main
+          token: ${{ secrets.TOKEN_REPOSITORI }}
+          path: repositori
+          persist-credentials: true
+
+      - name: Pasang paket dan bangun indeks
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_WORKSPACE/repositori"
+          pool="$repo/pool/main/u/unicorn26"
+          versi_paket="0.1.${GITHUB_RUN_NUMBER}"
+          mkdir -p "$pool"
+          for arsitektur in aarch64 x86_64; do
+            nama="unicorn26_${versi_paket}_${arsitektur}.deb"
+            install -m 0644 "unduhan/$nama" "$pool/$nama"
+            if [ -f "unduhan/$nama.sha256" ]; then
+              install -m 0644 "unduhan/$nama.sha256" "$pool/$nama.sha256"
+            fi
+          done
+
+          for arsitektur in aarch64 x86_64; do
+            indeks="$repo/dists/stable/main/binary-$arsitektur"
+            mkdir -p "$indeks"
+            : > "$indeks/Packages"
+            shopt -s nullglob
+            for paket in "$pool"/*_"$arsitektur".deb; do
+              {
+                dpkg-deb -f "$paket"
+                printf 'Filename: pool/main/u/unicorn26/%s\\n' "$(basename "$paket")"
+                printf 'Size: %s\\n' "$(wc -c < "$paket" | tr -d ' ')"
+                printf 'MD5sum: %s\\n' "$(md5sum "$paket" | cut -d ' ' -f 1)"
+                printf 'SHA256: %s\\n' "$(sha256sum "$paket" | cut -d ' ' -f 1)"
+                printf '\\n'
+              } >> "$indeks/Packages"
+            done
+            gzip -n -9 -c "$indeks/Packages" > "$indeks/Packages.gz"
+            echo "[berhasil] Indeks $arsitektur dibuat."
+          done
+
+      - name: Impor kunci penandatangan
+        env:
+          KUNCI_GPG_PRIBADI: ${{ secrets.KUNCI_GPG_PRIBADI }}
+        run: |
+          set -euo pipefail
+          test -n "$KUNCI_GPG_PRIBADI"
+          export GNUPGHOME="$RUNNER_TEMP/gpg"
+          mkdir -m 0700 -p "$GNUPGHOME"
+          printf '%s\\n' "$KUNCI_GPG_PRIBADI" | gpg --batch --import
+          gpg --batch --list-secret-keys "BahasaUnicorn Termux Repository"
+
+      - name: Buat dan tandatangani metadata
+        env:
+          KUNCI_GPG_SANDI: ${{ secrets.KUNCI_GPG_SANDI }}
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="$RUNNER_TEMP/gpg"
+          cd "$GITHUB_WORKSPACE/repositori"
+
+          {
+            echo "Origin: BahasaUnicorn"
+            echo "Label: VieUnicorn Termux Repository"
+            echo "Suite: stable"
+            echo "Codename: stable"
+            echo "Architectures: aarch64 x86_64"
+            echo "Components: main"
+            echo "Description: Repositori resmi paket VieUnicorn untuk Termux"
+            echo "Date: $(date -Ru)"
+            echo "SHA256:"
+            for arsitektur in aarch64 x86_64; do
+              for berkas in \\
+                "dists/stable/main/binary-$arsitektur/Packages" \\
+                "dists/stable/main/binary-$arsitektur/Packages.gz"; do
+                hash="$(sha256sum "$berkas" | cut -d ' ' -f 1)"
+                ukuran="$(wc -c < "$berkas" | tr -d ' ')"
+                printf ' %s %s %s\\n' "$hash" "$ukuran" "${berkas#dists/stable/}"
+              done
+            done
+          } > dists/stable/Release
+
+          gpg --batch --yes --pinentry-mode loopback \\
+            --passphrase "$KUNCI_GPG_SANDI" \\
+            --local-user "BahasaUnicorn Termux Repository" \\
+            --clearsign -o dists/stable/InRelease dists/stable/Release
+
+          gpg --batch --yes --pinentry-mode loopback \\
+            --passphrase "$KUNCI_GPG_SANDI" \\
+            --local-user "BahasaUnicorn Termux Repository" \\
+            --armor --detach-sign \\
+            -o dists/stable/Release.gpg dists/stable/Release
+
+          gpg --batch --verify dists/stable/InRelease
+          gpg --batch --verify dists/stable/Release.gpg dists/stable/Release
+
+      - name: Dorong pembaruan repositori
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/repositori"
+          find . -type d -exec chmod 0755 {} +
+          find . -type f -exec chmod 0644 {} +
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dists pool
+          if git diff --cached --quiet; then
+            echo "[peringatan] Tidak ada perubahan untuk diterbitkan."
+            exit 0
+          fi
+          git commit -m "Terbitkan paket Termux 0.1.${GITHUB_RUN_NUMBER}"
+          git push origin main
+          echo "[berhasil] Repositori APT diperbarui."
