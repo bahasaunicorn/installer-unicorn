@@ -254,25 +254,25 @@ jobs:
             echo "Date: $(date -Ru)"
             echo "SHA256:"
             for arsitektur in aarch64 x86_64; do
-              for berkas in \\
-                "dists/stable/main/binary-$arsitektur/Packages" \\
+              for berkas in \
+                "dists/stable/main/binary-$arsitektur/Packages" \
                 "dists/stable/main/binary-$arsitektur/Packages.gz"; do
                 hash="$(sha256sum "$berkas" | cut -d ' ' -f 1)"
                 ukuran="$(wc -c < "$berkas" | tr -d ' ')"
-                printf ' %s %s %s\\n' "$hash" "$ukuran" "${berkas#dists/stable/}"
+                printf ' %s %s %s\n' "$hash" "$ukuran" "${berkas#dists/stable/}"
               done
             done
           } > dists/stable/Release
 
-          gpg --batch --yes --pinentry-mode loopback \\
-            --passphrase "$KUNCI_GPG_SANDI" \\
-            --local-user "BahasaUnicorn Termux Repository" \\
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase "$KUNCI_GPG_SANDI" \
+            --local-user "BahasaUnicorn Termux Repository" \
             --clearsign -o dists/stable/InRelease dists/stable/Release
 
-          gpg --batch --yes --pinentry-mode loopback \\
-            --passphrase "$KUNCI_GPG_SANDI" \\
-            --local-user "BahasaUnicorn Termux Repository" \\
-            --armor --detach-sign \\
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase "$KUNCI_GPG_SANDI" \
+            --local-user "BahasaUnicorn Termux Repository" \
+            --armor --detach-sign \
             -o dists/stable/Release.gpg dists/stable/Release
 
           gpg --batch --verify dists/stable/InRelease
