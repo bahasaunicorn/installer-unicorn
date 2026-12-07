@@ -160,7 +160,11 @@ func ekstrakZIP(arsip, tujuan string) error {
 		if err != nil {
 			return err
 		}
-		out, err := os.OpenFile(lokasi, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+		izin := mode.Perm()
+		if izin == 0 {
+			izin = 0644
+		}
+		out, err := os.OpenFile(lokasi, os.O_CREATE|os.O_EXCL|os.O_WRONLY, izin)
 		if err != nil {
 			r.Close()
 			return err
@@ -176,6 +180,9 @@ func ekstrakZIP(arsip, tujuan string) error {
 		}
 		if readCloseErr != nil {
 			return readCloseErr
+		}
+		if err := os.Chmod(lokasi, izin); err != nil {
+			return err
 		}
 		if st, err := os.Stat(lokasi); err != nil || uint64(st.Size()) != f.UncompressedSize64 {
 			return fmt.Errorf("ukuran entri ZIP tidak cocok: %q", nama)
